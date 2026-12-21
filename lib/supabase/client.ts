@@ -1,5 +1,5 @@
 import { createBrowserClient } from "@supabase/auth-helpers-nextjs";
-import type { SupabaseClient } from "@supabase/supabase-js";
+import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 
 const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL?.trim();
 const supabaseAnonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY?.trim();
@@ -14,9 +14,21 @@ if (
   );
 }
 
+// On the server there is no browser session, so this client used to run as the
+// anonymous role and relied on wide-open `anon` policies. Server code (API routes)
+// authenticates the caller itself (lib/api-auth.ts), so it uses the service role
+// and the database can refuse anonymous access (migration 023). In the browser the
+// client keeps the signed-in user's token and is subject to RLS as before.
+const serverServiceKey =
+  typeof window === "undefined" ? process.env.SUPABASE_SERVICE_ROLE_KEY?.trim() : undefined;
+
 export const supabaseClient: SupabaseClient | undefined =
   supabaseUrl && supabaseAnonKey
-    ? createBrowserClient(supabaseUrl, supabaseAnonKey)
+    ? serverServiceKey
+      ? createClient(supabaseUrl, serverServiceKey, {
+          auth: { persistSession: false, autoRefreshToken: false },
+        })
+      : createBrowserClient(supabaseUrl, supabaseAnonKey)
     : undefined;
 
 /** True when NEXT_PUBLIC_SUPABASE_URL and NEXT_PUBLIC_SUPABASE_ANON_KEY are set. */
